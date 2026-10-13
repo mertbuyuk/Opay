@@ -1,5 +1,6 @@
 package com.opay.controller;
 
+import com.opay.cache.StockSnapshot;
 import com.opay.model.ProductStock;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -17,12 +18,12 @@ public class StockResponse{
     private int reservedQuantity;
     private Instant updatedAt;
 
-    public static StockResponse from(ProductStock productStock){
+    public static StockResponse from(StockSnapshot productStock){
         return StockResponse.builder()
-                .sku(productStock.getSku())
-                .availableQuantity(productStock.getAvailableQuantity())
-                .reservedQuantity(productStock.getReservedQuantity())
-                .updatedAt(productStock.getUpdatedAt())
+                .sku(productStock.sku())
+                .availableQuantity(productStock.availableQuantity())
+                .reservedQuantity(productStock.reservedQuantity())
+                .updatedAt(productStock.updatedAt())
                 .build();
     }
 }

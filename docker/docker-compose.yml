@@ -1,7 +1,69 @@
+# Phase 3 + 4: one Postgres container per service (see docs/decisions/adr/0001 -- database-per-service
+# is a hard rule, not just a schema-namespacing convention, so each service gets its own container
+# and its own volume, not just its own database name on a shared instance) plus a single-node
+# Kafka broker shared by all three services. A future phase may consolidate local dev onto fewer
+# containers for resource reasons, but Phase 3 keeps the 1:1 mapping explicit while the system is
+# still small enough that the extra containers cost little.
 services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: orbitpay-postgres
+    environment:
+      POSTGRES_DB: orbitpay
+      POSTGRES_USER: orbitpay
+      POSTGRES_PASSWORD: orbitpay
+    ports:
+      - "5432:5432"
+    volumes:
+      - orbitpay_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orbitpay"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  postgres-payments:
+    image: postgres:16-alpine
+    container_name: orbitpay-postgres-payments
+    environment:
+      POSTGRES_DB: orbitpay_payments
+      POSTGRES_USER: orbitpay
+      POSTGRES_PASSWORD: orbitpay
+    ports:
+      - "5433:5432"
+    volumes:
+      - orbitpay_postgres_payments_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orbitpay"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  postgres-inventory:
+    image: postgres:16-alpine
+    container_name: orbitpay-postgres-inventory
+    environment:
+      POSTGRES_DB: orbitpay_inventory
+      POSTGRES_USER: orbitpay
+      POSTGRES_PASSWORD: orbitpay
+    ports:
+      - "5434:5432"
+    volumes:
+      - orbitpay_postgres_inventory_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orbitpay"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Single-node Kafka in KRaft mode (no separate Zookeeper container -- KRaft has been the
+  # production-recommended mode since Kafka 3.x and removes a whole extra service from local
+  # dev). auto.create.topics is left on so the topic constants in libs/common-events/KafkaTopics
+  # don't need a separate topic-provisioning step for local development; a real deployment would
+  # provision topics explicitly (partition count, replication factor) instead, e.g. via Terraform.
   kafka:
-    image: apache/kafka:3.9.0
-    container_name: kafka
+    image: apache/kafka:3.8.0
+    container_name: orbitpay-kafka
     ports:
       - "9092:9092"
     environment:
@@ -10,18 +72,28 @@ services:
       KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
       KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
-  postgres:
-    image: postgres:16
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+
+  # Phase 4: Redis, used by inventory-service as a cache (not as a database). maxmemory +
+  # allkeys-lru makes Redis behave like a cache: when it is full it drops the least recently used
+  # keys instead of refusing writes. No volume on purpose -- losing the cache on restart is fine.
+  redis:
+    image: redis:7-alpine
+    container_name: orbitpay-redis
+    command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
     ports:
-      - "5432:5432"
-    volumes:
-      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  orbitpay_postgres_data:
+  orbitpay_postgres_payments_data:
+  orbitpay_postgres_inventory_data:

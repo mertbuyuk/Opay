@@ -7,7 +7,7 @@ spring:
   datasource:
     url: jdbc:postgresql://localhost:5432/inventory_db
     username: postgres
-    password: r123-
+    password: r123
   jpa:
     hibernate:
       ddl-auto: validate
@@ -21,6 +21,17 @@ spring:
   mvc:
     problemdetail:
       enabled: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      # Short on purpose: Redis is only a cache here. If it is down, fail fast and read from
+      # Postgres instead of making every request wait.
+      connect-timeout: 200ms
+      timeout: 200ms
+      repositories:
+        # We use Redis as a plain key-value cache, not Spring Data Redis repositories.
+        enabled: false
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
@@ -33,13 +44,24 @@ spring:
       value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
       properties:
         spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
-        spring.json.trusted.packages: "com.opay.events.*"
+        spring.json.trusted.packages: com.orbitpay.events
+
+orbitpay:
+  cache:
+    # Max age of a cached stock value. Evictions after writes keep it fresh normally; the TTL is
+    # the safety net (lost eviction, race between a reader and a writer). See ADR 0006.
+    stock-ttl: 30s
 
 management:
   endpoints:
     web:
       exposure:
         include: health,info
+  health:
+    redis:
+      # Redis is an optional speed-up, not a dependency: the service works without it. If the
+      # health check included Redis, a Redis outage would mark a working service as DOWN.
+      enabled: false
 
 springdoc:
   swagger-ui:
