@@ -16,7 +16,7 @@ public class OrderDomainEventListener {
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void onOrderCancelled(OrderCancelledApplicationEvent orderCancelledApplicationEvent){
-        orderEventPublisher.publishOrderCancelled(orderCancelledApplicationEvent);
+    public void onOrderCancelled(OrderCancelledApplicationEvent orderCancelledApplicationEvent, String reason){
+        orderEventPublisher.publishOrderCancelled(orderCancelledApplicationEvent,reason);
     }
 }
