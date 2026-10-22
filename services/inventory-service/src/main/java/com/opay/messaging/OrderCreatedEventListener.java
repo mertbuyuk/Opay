@@ -25,7 +25,7 @@ public class OrderCreatedEventListener {
     public void onOrderCreated(OrderCreatedEvent orderCreatedEvent){
         log.info("Received OrderCreated for order {} ({} line items)", orderCreatedEvent.getOrderId(), orderCreatedEvent.getItems().size());
 
-        ReservationOutcome reservationOutcome = inventoryService.reserveStock(orderCreatedEvent.getOrderId(),orderCreatedEvent.getItems());
+        ReservationOutcome reservationOutcome = inventoryService.reserveStock(orderCreatedEvent.getOrderId(),orderCreatedEvent.getMerchantId(),orderCreatedEvent.getItems());
 
         switch (reservationOutcome.type()){
             case ALREADY_PROCESSED -> {

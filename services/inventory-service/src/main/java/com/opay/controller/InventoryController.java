@@ -1,11 +1,14 @@
 package com.opay.controller;
 
+import com.opay.CurrentMerchant;
 import com.opay.service.InventoryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/inventory")
@@ -14,11 +17,14 @@ import org.springframework.web.bind.annotation.*;
 public class InventoryController {
 
     private final InventoryService inventoryService;
+    private final CurrentMerchant currentMerchant;
 
     @GetMapping("/stock/{sku}")
     @Operation(summary = "get current available quantity")
-    public StockResponse getStock(@PathVariable String sku){
-        return StockResponse.from(inventoryService.getStock(sku));
+    public StockResponse getStock(@PathVariable String sku
+                                  ,@RequestParam(required = false) UUID merchantId){
+       UUID merchant = currentMerchant.merchantForAction(merchantId);
+        return StockResponse.from(inventoryService.getStock(merchant,sku));
     }
 
     @PostMapping("/stock")
@@ -29,6 +35,8 @@ public class InventoryController {
                     + "order-processing flow itself."
     )
     public StockResponse upsertStock(@Valid @RequestBody UpsertStockRequest request) {
-        return StockResponse.from(inventoryService.upsertStock(request.getSku(), request.getAvailableQuantity()));
+        UUID merchant = currentMerchant.merchantForAction(request.getMerchantId());
+
+        return StockResponse.from(inventoryService.upsertStock(merchant,request.getSku(), request.getAvailableQuantity()));
     }
 }

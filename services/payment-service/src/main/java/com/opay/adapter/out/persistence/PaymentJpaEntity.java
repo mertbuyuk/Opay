@@ -26,6 +26,9 @@ public class PaymentJpaEntity {
     @Column(name = "order_id", nullable = false, unique = true)
     private UUID orderId;
 
+    @Column(name = "merchant_id")
+    private UUID merchantId;
+
     @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal amount;
 

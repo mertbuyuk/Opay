@@ -1,9 +1,6 @@
 package com.opay.model;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -11,14 +8,20 @@ import lombok.Setter;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.Instant;
+import java.util.UUID;
 
 @Entity
 @Table(name = "product_stock")
+@IdClass(ProductStockId.class)
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 public class ProductStock {
+
+    @Id
+    @Column(name = "merchant_id")
+    private UUID merchantId;
     //sku dedigi ürünün kodu gibi misal red-tshirt-short
     //kücük ölcekte long id siz bu id ile okey
     @Id

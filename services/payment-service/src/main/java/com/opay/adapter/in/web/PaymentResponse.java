@@ -16,6 +16,7 @@ import java.util.UUID;
 public class PaymentResponse {
     private UUID id;
     private UUID orderId;
+    private UUID merchantId;
     private BigDecimal amount;
     private PaymentStatus status;
     private String gatewayReference;
@@ -27,6 +28,7 @@ public class PaymentResponse {
         return PaymentResponse.builder()
                 .id(payment.getId())
                 .orderId(payment.getOrderId())
+                .merchantId(payment.getMerchantId())
                 .amount(payment.getAmount())
                 .status(payment.getStatus())
                 .gatewayReference(payment.getGatewayReference())

@@ -26,6 +26,9 @@ public class StockReservation {
     @Column(name = "order_id", nullable = false)
     private UUID orderId;
 
+    @Column(name = "merchant_id", nullable = false)
+    private UUID merchantId;
+
     @Column(nullable = false, length = 100)
     private String sku;
 

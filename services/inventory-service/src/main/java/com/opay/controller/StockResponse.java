@@ -8,11 +8,13 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.time.Instant;
+import java.util.UUID;
 
 @Getter
 @Builder
 @AllArgsConstructor
 public class StockResponse{
+    private UUID merchantId;
     private String sku;
     private int availableQuantity;
     private int reservedQuantity;
@@ -20,6 +22,7 @@ public class StockResponse{
 
     public static StockResponse from(StockSnapshot productStock){
         return StockResponse.builder()
+                .merchantId(productStock.merchantId())
                 .sku(productStock.sku())
                 .availableQuantity(productStock.availableQuantity())
                 .reservedQuantity(productStock.reservedQuantity())

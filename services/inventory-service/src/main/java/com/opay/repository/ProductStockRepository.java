@@ -9,10 +9,11 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
+import java.util.UUID;
 
 public interface ProductStockRepository extends JpaRepository<ProductStock,String > {
 
-    Optional<ProductStock> findBySku(String sku);
+    Optional<ProductStock> findByMerchantIdAndSku(UUID merchantId, String sku);
 
 
     /**
@@ -22,6 +23,6 @@ public interface ProductStockRepository extends JpaRepository<ProductStock,Strin
      * ikinci istek stok yok görüp devam ediyor
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT p from ProductStock p where p.sku =:sku")
-    Optional<ProductStock> findBySkuForUpdate(@Param("sku") String sku);
+    @Query("SELECT p from ProductStock p where p.merchantId =:merchantId and  p.sku =:sku")
+    Optional<ProductStock> findByMerchantIdAndSkuForUpdate(@Param("merchantId") UUID merchantId, @Param("sku") String sku);
 }

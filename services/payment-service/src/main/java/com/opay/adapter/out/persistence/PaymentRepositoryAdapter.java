@@ -37,6 +37,7 @@ public class PaymentRepositoryAdapter implements PaymentRepositoryPort {
         return new PaymentJpaEntity(
                 payment.getId(),
                 payment.getOrderId(),
+                payment.getMerchantId(),
                 payment.getAmount(),
                 payment.getStatus(),
                 payment.getGatewayReference(),
@@ -51,6 +52,7 @@ public class PaymentRepositoryAdapter implements PaymentRepositoryPort {
                return new Payment(
                 entity.getId(),
                 entity.getOrderId(),
+                entity.getMerchantId(),
                 entity.getAmount(),
                 entity.getStatus(),
                 entity.getGatewayReference(),

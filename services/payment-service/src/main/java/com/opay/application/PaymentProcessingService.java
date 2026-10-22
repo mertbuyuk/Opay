@@ -35,20 +35,20 @@ public class PaymentProcessingService {
 
         ChargeResult result = paymentGatewayPort.charge(new ChargeRequest(event.getOrderId(),event.getTotalAmount()));
 
-        Payment payment = Payment.completed(event.getOrderId(),event.getTotalAmount(),result.gatewayReference());
+        Payment payment = Payment.completed(event.getOrderId(),event.getMerchantId(),event.getTotalAmount(),result.gatewayReference());
         paymentRepositoryPort.save(payment);
         paymentEventPublisherPort.publishPaymentCompleted(payment);
     }
 
     @Transactional
-    public void recordFailureAfterExhaustion(UUID orderId, BigDecimal amount, String reason) {
+    public void recordFailureAfterExhaustion(UUID orderId, UUID merchantId,BigDecimal amount, String reason) {
         Optional<Payment> existing = paymentRepositoryPort.findByOrderId(orderId);
         if (existing.isPresent()) {
             log.info("Order {} already has a terminal payment record (status={}) -- not overwriting after exhaustion",
                     orderId, existing.get().getStatus());
             return;
         }
-        Payment payment = Payment.failed(orderId, amount, reason);
+        Payment payment = Payment.failed(orderId, merchantId,amount, reason);
         paymentRepositoryPort.save(payment);
         paymentEventPublisherPort.publishPaymentFailed(payment);
     }

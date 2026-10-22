@@ -9,6 +9,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 import static io.lettuce.core.MigrateArgs.Builder.key;
@@ -29,9 +30,9 @@ public class RedisProductCacheAdapter implements ProductCachePort {
 
 
     @Override
-    public Optional<StockSnapshot> get(String sku) {
+    public Optional<StockSnapshot> get(UUID merchantId, String sku) {
         try{
-            String json = redisTemplate.opsForValue().get(key(sku));
+            String json = redisTemplate.opsForValue().get(key(merchantId,sku));
             if (json == null){
                 return Optional.empty();
             }
@@ -47,16 +48,16 @@ public class RedisProductCacheAdapter implements ProductCachePort {
     public void put(StockSnapshot snapshot) {
         try {
             String json = objectMapper.writeValueAsString(snapshot);
-            redisTemplate.opsForValue().set(key(snapshot.sku()), json, ttlWithJitter());
+            redisTemplate.opsForValue().set(key(snapshot.merchantId(),snapshot.sku()), json, ttlWithJitter());
         } catch (RuntimeException  e) {
             log.warn("Cache write failed for sku {} -- continuing without cache: {}", snapshot.sku(), e.toString());
         }
     }
 
     @Override
-    public void evict(String sku) {
+    public void evict(UUID merchantId,String sku) {
         try {
-            redisTemplate.delete(key(sku));
+            redisTemplate.delete(key(merchantId,sku));
         } catch (RuntimeException e) {
             // The entry stays until its TTL runs out -- that is what bounds the staleness.
             log.warn("Cache evict failed for sku {} -- entry stays until its TTL expires: {}", sku, e.toString());
@@ -69,8 +70,8 @@ public class RedisProductCacheAdapter implements ProductCachePort {
         return base.plusMillis(extraMillis);
     }
 
-    private static String key(String sku) {
-        return KEY_PREFIX + sku;
+    private static String key(UUID merchantId, String sku) {
+        return KEY_PREFIX + merchantId + ":" + sku;
     }
 
 }

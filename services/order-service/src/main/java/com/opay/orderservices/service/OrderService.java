@@ -1,5 +1,6 @@
 package com.opay.orderservices.service;
 
+import com.opay.CurrentMerchant;
 import com.opay.events.order.OrderItemEvent;
 import com.opay.orderservices.Mapper.OrderMapper;
 import com.opay.orderservices.dto.CreateOrderRequest;
@@ -34,11 +35,15 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final OrderMapper orderMapper;
     private final ApplicationEventPublisher applicationEventPublisher;
+    private final CurrentMerchant currentMerchant;
+
 
     @Transactional
     public OrderResponse createOrder(CreateOrderRequest orderRequest){
+        UUID merchantId = currentMerchant.merchantForAction(orderRequest.getMerchantId());
+
         Order order = Order.builder()
-                .merchantId(orderRequest.getMerchantId())
+                .merchantId(merchantId)
                 .orderStatus(OrderStatus.CREATED)
                 .totalAmount(BigDecimal.ZERO)
                 .build();
@@ -70,6 +75,11 @@ public class OrderService {
         Order order =  orderRepository.findById(orderId)
                 .orElseThrow(() -> new OrderNotFoundException(orderId));
 
+        // Someone else's order looks exactly like an order that does not exist: 404, not 403.
+        if (!currentMerchant.canAccess(order.getMerchantId())) {
+            throw new OrderNotFoundException(orderId);
+        }
+
         return orderMapper.toOrderResponse(order);
     }
     /** transactional gerekli cünkü lazy cekiyoruz
@@ -80,7 +90,9 @@ public class OrderService {
      * paginnation
      */
     @Transactional(readOnly = true)
-    public PageResponse<OrderResponse> listOrders(UUID merchantId, Pageable pageable){
+    public PageResponse<OrderResponse> listOrders(UUID requestedMerchantId, Pageable pageable){
+        UUID merchantId = currentMerchant.merchantFilter(requestedMerchantId);
+
         Page<Order> orders = merchantId != null
                 ? orderRepository.findByMerchantId(merchantId,pageable)
                 : orderRepository.findAll(pageable);

@@ -7,6 +7,7 @@ import com.opay.orderservices.service.OrderService;
 import io.swagger.v3.oas.annotations.OpenAPI31;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -39,7 +40,7 @@ public class OrderController {
             summary = "create an order",
             description = "Total is always compued server side from the submitted lines"
     )
-    public ResponseEntity<OrderResponse> createOrder(@RequestBody CreateOrderRequest orderRequest){
+    public ResponseEntity<OrderResponse> createOrder(@Valid @RequestBody CreateOrderRequest orderRequest){
         OrderResponse orderResponse = orderService.createOrder(orderRequest);
         return ResponseEntity.created(URI.create("/orders/"+orderResponse.getId())).body(orderResponse);
         //return ResponseEntity.status(HttpStatus.CREATED).body(orderResponse);

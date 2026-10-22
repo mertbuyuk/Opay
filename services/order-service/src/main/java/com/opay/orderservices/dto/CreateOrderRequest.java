@@ -17,7 +17,6 @@ import java.util.UUID;
 @AllArgsConstructor
 public class CreateOrderRequest {
 
-    @NotNull(message = "merchantId is required")
     private UUID merchantId;
 
     @NotEmpty(message = "an order must contain at least one item")
