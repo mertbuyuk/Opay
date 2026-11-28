@@ -5,7 +5,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
-@Component
+//component varsa spring baslangicta her türlü calistirir//@Component
 @RequiredArgsConstructor
 public class OrderDomainEventListener {
     private final OrderEventPublisher orderEventPublisher;

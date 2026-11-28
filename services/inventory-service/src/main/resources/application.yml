@@ -7,7 +7,7 @@ spring:
   datasource:
     url: jdbc:postgresql://localhost:5432/inventory_db
     username: postgres
-    password: r123
+    password: r123-
   jpa:
     hibernate:
       ddl-auto: validate
@@ -21,6 +21,13 @@ spring:
   mvc:
     problemdetail:
       enabled: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Keycloak realm URL (docker/docker-compose.yml). Spring downloads the public keys from
+          # here the first time a token arrives, so the service also starts while Keycloak is down.
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/opay}
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -66,6 +73,10 @@ management:
 springdoc:
   swagger-ui:
     path: /docs
+    oauth2-redirect-url: http://localhost:8082/swagger-ui/oauth2-redirect.html
+    oauth:
+      client-id: opay-web
+      use-pkce-with-authorization-code-grant: true
 
 logging:
   level:

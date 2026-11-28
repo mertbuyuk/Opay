@@ -1,0 +1,6 @@
+{
+  "eventId": "aaaaaaaa-0000-0000-0000-000000000004",
+  "orderId": "bbbbbbbb-0000-0000-0000-000000000001",
+  "reason": "amount exceeds limit",
+  "occurredAt": "2026-01-01T10:00:04Z"
+}

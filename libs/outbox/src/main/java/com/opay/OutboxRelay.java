@@ -8,12 +8,12 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.ClassUtils;
-import org.testcontainers.shaded.com.fasterxml.jackson.core.JsonProcessingException;
-import org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 import javax.sql.DataSource;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -24,8 +24,8 @@ public class OutboxRelay {
     private static final long ADVISORY_LOCK_KEY = 7_005_001L;
 
     private static final String SELECT_PENDING =
-            "SELECT id, topic, message_key, event_type, payload::text AS payload"
-            + "FROM outbox_events WHERE published_at IS NULL AND failed_at IS NULL"
+            "SELECT id, topic, message_key, event_type, payload::text AS payload "
+            + "FROM outbox_events WHERE published_at IS NULL AND failed_at IS NULL "
             + "ORDER BY id LIMIT ?";
 
     private record Row(long id, String topic, String messageKey, String eventType, String payload){
@@ -113,7 +113,7 @@ public class OutboxRelay {
         return sent;
     }
 
-    private Object toEvent(Row row) throws ClassNotFoundException, JsonProcessingException {
+    private Object toEvent(Row row) throws ClassNotFoundException {
         if (!row.eventType().startsWith(properties.allowedTypePrefix())) {
             throw new IllegalArgumentException(
                     "event type " + row.eventType() + " is not allowed (expected prefix "
@@ -135,7 +135,7 @@ public class OutboxRelay {
     }
 
     /** Deletes published rows older than the retention period, so the table does not grow forever. */
-    @Scheduled(fixedDelayString = "${orbitpay.outbox.cleanup-interval-ms:3600000}")
+    @Scheduled(fixedDelayString = "${opay.outbox.cleanup-interval-ms:3600000}")
     public void cleanup() {
         try {
             Timestamp cutoff = Timestamp.from(Instant.now().minus(properties.retention()));

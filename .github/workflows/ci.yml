@@ -1,0 +1,200 @@
+# =====================================================================================
+# Faz 8 -- CI/CD (surekli entegrasyon ve dagitim) hatti.
+#
+# CI = Continuous Integration: Biri kod gonderince (push / pull request) bir robot kodu
+#      sifirdan derler ve butun testleri calistirir. "Benim bilgisayarimda calisiyordu"
+#      sorununu yok eder, cunku robot temiz bir makinede dener.
+# CD = Continuous Delivery: Testler gecerse robot Docker imajlarini uretir ve depoya (GHCR) yukler.
+#
+# Is akisi:
+#   build-test  --->  docker (3 servis paralel: imaj uret, tara, yukle)
+#               \-->  smoke-test (tum sistemi compose ile ac, gercekten calisiyor mu bak)
+# =====================================================================================
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:          # Her pull request'te de calisir (birlestirmeden once hata yakalanir)
+  workflow_dispatch:     # GitHub arayuzunden elle de baslatilabilir
+
+# Ayni branch'e ust uste push edersen eski calismayi iptal eder (bos yere dakika harcama).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# EN AZ YETKI ILKESI: robota varsayilan olarak sadece "kodu oku" yetkisi veriyoruz.
+# Ek yetki (paket yukleme) sadece ihtiyac duyan is'te (asagida) verilir.
+permissions:
+  contents: read
+
+jobs:
+  # -----------------------------------------------------------------------------------
+  # 1) Derle + tum testler (birim, Testcontainers entegrasyon, contract)
+  # -----------------------------------------------------------------------------------
+  build-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: JDK 25 kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven            # ~/.m2'yi calismalar arasi saklar, indirmeler tekrarlanmaz
+
+      # verify: derle + test + paketle. Testcontainers testleri icin Docker gerekir:
+      # GitHub'in ubuntu makinelerinde Docker hazir gelir.
+      # mvnw dosyasinin "calistirilabilir" izni Windows'ta git'e dogru islenmeyebilir
+      # ("Permission denied" hatasi verir). chmod ile garantiye aliyoruz.
+      - name: Derle ve test et
+        run: |
+          chmod +x mvnw
+          ./mvnw -B -ntp clean verify
+
+      # Test kirmizi olursa raporlari indirebilmen icin saklar (basariliysa gerek yok).
+      - name: Test raporlarini sakla (hata olursa)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: "**/target/surefire-reports/"
+          retention-days: 7
+
+  # -----------------------------------------------------------------------------------
+  # 2) Docker imajlari: 3 servis icin ayni is, matrix ile paralel
+  # -----------------------------------------------------------------------------------
+  docker:
+    needs: build-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write          # GHCR'ye (GitHub'in imaj deposuna) yukleme yetkisi, sadece bu is'te
+    strategy:
+      fail-fast: false         # Biri patlarsa digerleri yine de bitsin, hepsini gor
+      matrix:
+        include:
+          - service: order-service
+            port: "8081"
+          - service: inventory-service
+            port: "8082"
+          - service: payment-service
+            port: "8083"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      # Imaj adi ve etiketleri (tag) otomatik uretir. Ornek:
+      #   ghcr.io/<kullanici>/<repo>/order-service:sha-1a2b3c4   (her commit icin, geri donebilmek icin)
+      #   ghcr.io/<kullanici>/<repo>/order-service:latest        (sadece main branch)
+      # Imaj adlari kucuk harf olmak zorunda, bu arac otomatik kucultur.
+      - name: Imaj adi ve etiketleri
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}/${{ matrix.service }}
+          tags: |
+            type=sha
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      # Adim A: Imaji uret ama HENUZ yukleme, sadece bu makinede dursun (load: true).
+      # Boylece once tarayip sonra yukleyebiliriz.
+      - name: Imaji uret
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          build-args: |
+            SERVICE_MODULE=services/${{ matrix.service }}
+            SERVICE_PORT=${{ matrix.port }}
+          load: true
+          tags: orbitpay/${{ matrix.service }}:ci
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+      # Adim B: Guvenlik taramasi (Trivy). Imajdaki bilinen aciklari (CVE) arar.
+      # exit-code "0": aciklar BUILD'I KIRMAZ, sadece raporlanir. Neden? Ilk baslarda temel imajdan
+      # (Ubuntu, Java) gelen ve bizim duzeltemeyecegimiz aciklar yuzunden surekli kirmizi olmasin.
+      # Ne zaman "1" yapilir: aciklarin temizligini ciddiye aldigin zaman (README'de not var).
+      - name: Guvenlik taramasi (Trivy)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: orbitpay/${{ matrix.service }}:ci
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true     # Duzeltmesi henuz cikmamis aciklari gosterme (bizim elimizde cozum yok)
+          exit-code: "0"
+
+      # Adim C: Sadece main branch'e push'ta GHCR'ye yukle. Pull request'ten yuklemeyiz
+      # (yabanci kodun depoya imaj gondermesini istemeyiz). Katmanlar cache'ten geldigi icin hizli.
+      - name: GHCR'ye giris
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}   # Robota GitHub'in kendi otomatik verdigi gecici anahtar. Elle sifre yok.
+
+      - name: Imaji GHCR'ye yukle
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          build-args: |
+            SERVICE_MODULE=services/${{ matrix.service }}
+            SERVICE_PORT=${{ matrix.port }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+
+  # -----------------------------------------------------------------------------------
+  # 3) Duman testi (smoke test): tum sistemi compose ile ac ve gercekten calisiyor mu bak.
+  #    Birim testler parcalari dener. Bu ise "imajlar acilip birbirine baglanabiliyor mu,
+  #    Keycloak token'i servisler kabul ediyor mu" sorusunu cevaplar.
+  # -----------------------------------------------------------------------------------
+  smoke-test:
+    needs: build-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # --wait: tum container'larin saglik kontrolu (healthcheck) gecene kadar bekler.
+      - name: Tum sistemi ayaga kaldir
+        run: docker compose -f docker/docker-compose.yml --profile apps up -d --build --wait --wait-timeout 300
+
+      - name: Servisler ayakta mi (health)
+        run: |
+          for port in 8081 8082 8083; do
+            echo "port $port"
+            curl -fsS "http://localhost:$port/actuator/health"
+            echo
+          done
+
+      - name: Token'siz istek reddedilmeli (401)
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8081/orders)
+          echo "token'siz GET /orders -> $code"
+          test "$code" = "401"
+
+      - name: Keycloak'tan token al, token'li istek gecmeli (200)
+        run: |
+          TOKEN=$(curl -fsS -X POST http://localhost:8180/realms/opay/protocol/openid-connect/token \
+            -d grant_type=password -d client_id=opay-web \
+            -d username=merchant1 -d password=merchant1 | jq -r .access_token)
+          test -n "$TOKEN" && test "$TOKEN" != "null"
+          code=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $TOKEN" http://localhost:8081/orders)
+          echo "token'li GET /orders -> $code"
+          test "$code" = "200"
+
+      # Hata olursa nedenini gorebilmen icin container loglarini yazdirir.
+      - name: Loglar (hata olursa)
+        if: failure()
+        run: docker compose -f docker/docker-compose.yml --profile apps logs --no-color --tail 200
+
+      - name: Temizle
+        if: always()
+        run: docker compose -f docker/docker-compose.yml --profile apps down -v

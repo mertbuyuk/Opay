@@ -37,7 +37,8 @@ public class ProductStock {
     @Column(name = "updated_at")
     private Instant updatedAt;
 
-    public ProductStock(String sku, int availableQuantity) {
+    public ProductStock(UUID merchantId, String sku, int availableQuantity) {
+        this.merchantId = merchantId;
         this.sku = sku;
         this.availableQuantity = availableQuantity;
         this.reservedQuantity = 0;

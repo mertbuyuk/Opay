@@ -7,6 +7,6 @@ import org.springframework.context.annotation.Import;
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
-@Import(OutboxConfiguration.class)
+@Import(OutboxConfugration.class)
 public @interface EnableOutbox {
 }

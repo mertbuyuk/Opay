@@ -5,7 +5,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 
 import java.time.Duration;
 
-@ConfigurationProperties(prefix = "orbitpay.outbox")
+@ConfigurationProperties(prefix = "opay.outbox")
 public record OutboxProperties(
         @DefaultValue("100") int batchSize,
         @DefaultValue("5s") Duration sendTimeout,

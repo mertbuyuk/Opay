@@ -1,0 +1,28 @@
+# Faz 8 -- Dependabot: bagimliliklari (kutuphaneler) robot izler, yeni surum cikinca otomatik
+# pull request acar. Neden onemli: eski kutuphanelerdeki guvenlik aciklari en yaygin saldiri
+# yollarindandir. Elle takip etmek unutulur, robot unutmaz.
+# Her pull request'te CI calisir; testler gecerse guvenle birlestirirsin.
+version: 2
+updates:
+  # Maven kutuphaneleri (Spring Boot, Kafka, Testcontainers...)
+  - package-ecosystem: maven
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      # Kucuk/yama guncellemelerini tek PR'da toplar, PR yagmuru olmasin.
+      minor-and-patch:
+        update-types: ["minor", "patch"]
+
+  # GitHub Actions surumleri (ci.yml icindeki actions/checkout@v4 gibi)
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+
+  # Dockerfile'daki temel imaj (eclipse-temurin)
+  - package-ecosystem: docker
+    directory: "/"
+    schedule:
+      interval: weekly

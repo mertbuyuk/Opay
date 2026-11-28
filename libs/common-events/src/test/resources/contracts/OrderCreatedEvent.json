@@ -1,0 +1,10 @@
+{
+  "eventId": "aaaaaaaa-0000-0000-0000-000000000001",
+  "orderId": "bbbbbbbb-0000-0000-0000-000000000001",
+  "merchantId": "11111111-1111-1111-1111-111111111111",
+  "totalAmount": 25.50,
+  "items": [
+    { "sku": "SKU-1", "quantity": 2, "unitPrice": 12.75 }
+  ],
+  "occurredAt": "2026-01-01T10:00:00Z"
+}

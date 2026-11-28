@@ -17,7 +17,8 @@ public class PaymentRepositoryAdapter implements PaymentRepositoryPort {
 
     @Override
     public Optional<Payment> findByOrderId(UUID orderId) {
-        return jpaRepository.findById(orderId).map(this::toDomain);
+        // findById odemenin KENDI id'sine bakar; biz siparis id'siyle ariyoruz (order_id kolonu).
+        return jpaRepository.findByOrderId(orderId).map(this::toDomain);
     }
 
     @Override

@@ -1,0 +1,24 @@
+# Faz 8 -- Docker build context'ine GIRMEYECEK dosyalar.
+# Neden: context ne kadar kucukse build o kadar hizli baslar, ayrica gizli/gereksiz dosyalar imaja sizmaz.
+
+# Derleme ciktilari (imaj icinde sifirdan derleniyor)
+**/target/
+# Git gecmisi ve IDE ayarlari
+.git
+.gitignore
+.idea
+*.iml
+.vscode
+# Dokumanlar, yuk testi scriptleri, CI ayarlari: calisan servisle ilgisi yok
+docs
+perf
+.github
+HELP.md
+*.md
+# Gizli olabilecek dosyalar
+**/.env
+**/*.pem
+**/*.key
+# Docker dosyalarinin kendisi
+Dockerfile
+docker

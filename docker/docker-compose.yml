@@ -20,7 +20,10 @@ services:
       test: ["CMD-SHELL", "pg_isready -U orbitpay"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 20
+      # Ilk acilista Postgres veritabanini kuruyor (yavas bilgisayarda yarim dakika surebilir).
+      # Bu sure boyunca basarisiz kontroller "unhealthy" sayilmasin.
+      start_period: 30s
 
   postgres-payments:
     image: postgres:16-alpine
@@ -37,7 +40,10 @@ services:
       test: ["CMD-SHELL", "pg_isready -U orbitpay"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 20
+      # Ilk acilista Postgres veritabanini kuruyor (yavas bilgisayarda yarim dakika surebilir).
+      # Bu sure boyunca basarisiz kontroller "unhealthy" sayilmasin.
+      start_period: 30s
 
   postgres-inventory:
     image: postgres:16-alpine
@@ -54,7 +60,10 @@ services:
       test: ["CMD-SHELL", "pg_isready -U orbitpay"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 20
+      # Ilk acilista Postgres veritabanini kuruyor (yavas bilgisayarda yarim dakika surebilir).
+      # Bu sure boyunca basarisiz kontroller "unhealthy" sayilmasin.
+      start_period: 30s
 
   # Single-node Kafka in KRaft mode (no separate Zookeeper container -- KRaft has been the
   # production-recommended mode since Kafka 3.x and removes a whole extra service from local
@@ -69,14 +78,27 @@ services:
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      # Faz 8: Kafka'ya iki farkli kapidan girilir.
+      #   PLAINTEXT (localhost:9092) : servisleri IntelliJ'den calistirirken (bilgisayarindan)
+      #   INTERNAL  (kafka:29092)    : servisler Docker icinde calisirken (container'dan)
+      # Neden iki kapi? Kafka istemciye "bana su adresten baglan" diye bir adres soyler
+      # (advertised listener). "localhost" container icinde container'in KENDISI demektir,
+      # Kafka'yi gostermez. Docker icindeki servisler bu yuzden "kafka:29092" adresini kullanir.
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,INTERNAL://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,INTERNAL://kafka:29092
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,INTERNAL:PLAINTEXT
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    # Faz 8: servisler Kafka hazir olmadan baslamasin diye (depends_on: service_healthy).
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
 
   # Phase 4: Redis, used by inventory-service as a cache (not as a database). maxmemory +
   # allkeys-lru makes Redis behave like a cache: when it is full it drops the least recently used
@@ -92,6 +114,146 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
+
+  # Phase 6: Keycloak is the identity provider (login, users, roles, tokens). The services do not
+  # store passwords; they only check the JWT Keycloak signs. start-dev + --import-realm loads
+  # docker/keycloak/opay-realm.json on first start. DEV ONLY: dev mode, http, fixed passwords.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4.0
+    container_name: orbitpay-keycloak
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HTTP_PORT: 8180
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "8180:8180"
+    volumes:
+      - ./keycloak/opay-realm.json:/opt/keycloak/data/import/opay-realm.json:ro
+
+  # ===================================================================================
+  # Faz 8: UYGULAMALAR (Order, Inventory, Payment) -- profile: apps
+  #
+  # "profiles" sayesinde bu uc servis SADECE istedigin zaman baslar:
+  #   Sadece altyapi (servisleri IntelliJ'den calistirmak icin, eskisi gibi):
+  #       docker compose -f docker/docker-compose.yml up -d
+  #   Her sey Docker icinde (altyapi + 3 servis):
+  #       docker compose -f docker/docker-compose.yml --profile apps up -d --build
+  #
+  # Servisler application.yml'deki "localhost" adreslerini KULLANAMAZ (container icinde localhost,
+  # container'in kendisidir). Bu yuzden adresleri ortam degiskenleriyle (environment) ezeriz:
+  # Spring, SPRING_DATASOURCE_URL gibi ortam degiskenlerini yml'deki degerlerin ONUNE koyar.
+  #
+  # KEYCLOAK ADRES SORUNU (onemli): Token'in icinde "iss" (kim verdi) alani vardir ve token'i
+  # tarayicidan/curl'den aldigin adres yazilir: http://localhost:8180/realms/opay.
+  # Servis ise Keycloak'a Docker agi icinden "keycloak:8180" ile ulasir. Iki adres farkli oldugu
+  # icin tek ayarla (issuer-uri) olmaz. O yuzden ikiye boluyoruz:
+  #   issuer-uri  -> "iss" alaninda ne yazmasi GEREKTIGINI soyler (localhost)
+  #   jwk-set-uri -> imza anahtarlarini NEREDEN indirecegini soyler (keycloak, Docker agi)
+  # ===================================================================================
+  order-service:
+    profiles: ["apps"]
+    build:
+      context: ..                      # repo koku: servisler libs/ klasorune de ihtiyac duyar
+      dockerfile: Dockerfile
+      args:
+        SERVICE_MODULE: services/order-service
+        SERVICE_PORT: "8081"
+    image: orbitpay/order-service:local
+    container_name: orbitpay-order-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/orbitpay
+      SPRING_DATASOURCE_USERNAME: orbitpay
+      SPRING_DATASOURCE_PASSWORD: orbitpay
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/opay
+    command: ["--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=http://keycloak:8180/realms/opay/protocol/openid-connect/certs"]
+    ports:
+      - "8081:8081"
+    healthcheck:
+      # Imajda curl yok; bash'in kendi TCP kontroluyle "port acildi mi" diye bakariz.
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/8081'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+  inventory-service:
+    profiles: ["apps"]
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        SERVICE_MODULE: services/inventory-service
+        SERVICE_PORT: "8082"
+    image: orbitpay/inventory-service:local
+    container_name: orbitpay-inventory-service
+    depends_on:
+      postgres-inventory:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-inventory:5432/orbitpay_inventory
+      SPRING_DATASOURCE_USERNAME: orbitpay
+      SPRING_DATASOURCE_PASSWORD: orbitpay
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      REDIS_HOST: redis
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/opay
+    command: ["--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=http://keycloak:8180/realms/opay/protocol/openid-connect/certs"]
+    ports:
+      - "8082:8082"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/8082'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+  payment-service:
+    profiles: ["apps"]
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        SERVICE_MODULE: services/payment-service
+        SERVICE_PORT: "8083"
+    image: orbitpay/payment-service:local
+    container_name: orbitpay-payment-service
+    depends_on:
+      postgres-payments:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-payments:5432/orbitpay_payments
+      SPRING_DATASOURCE_USERNAME: orbitpay
+      SPRING_DATASOURCE_PASSWORD: orbitpay
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/opay
+    command: ["--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=http://keycloak:8180/realms/opay/protocol/openid-connect/certs"]
+    ports:
+      - "8083:8083"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/8083'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
 
 volumes:
   orbitpay_postgres_data:

@@ -2,8 +2,7 @@ package com.opay;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.testcontainers.shaded.com.fasterxml.jackson.core.JsonProcessingException;
-import org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 import javax.sql.DataSource;
 
@@ -26,12 +25,8 @@ public class OutboxRecorder {
                     "OutboxRecorder.record(...) must be called inside a transaction -- otherwise the "
                             + "outbox row is not committed together with the business data");
         }
-        String payload = null;
-        try {
-            payload = objectMapper.writeValueAsString(event);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException(e);
-        }
+        // Jackson 3: JacksonException unchecked, try/catch gerekmez.
+        String payload = objectMapper.writeValueAsString(event);
         jdbc.update(INSERT, topic, key, event.getClass().getName(), payload);
     }
 

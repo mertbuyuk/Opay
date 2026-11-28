@@ -15,17 +15,31 @@ spring:
     properties:
       hibernate:
         format_sql: true
+        # Faz 7 (N+1 cozumu): 20 siparisli bir liste cekerken her siparisin kalemlerini ayri ayri
+        # sorgulamak yerine (1 + 20 sorgu), 50'ser siparisin kalemini tek sorguda getirir (1 + 1).
+        default_batch_fetch_size: 50
   flyway:
     enabled: true
     locations: classpath:db/migration
   mvc:
     problemdetail:
       enabled: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Keycloak realm URL (docker/docker-compose.yml). Spring downloads the public keys from
+          # here the first time a token arrives, so the service also starts while Keycloak is down.
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/opay}
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        # With Kafka down, the outbox relay should give up quickly and retry on its next run
+        # (the producer default is to block for 60 seconds).
+        max.block.ms: 5000
     consumer:
       group-id: order-service
       auto-offset-reset: earliest
@@ -44,6 +58,10 @@ management:
 springdoc:
   swagger-ui:
     path: /docs
+    oauth2-redirect-url: http://localhost:8081/swagger-ui/oauth2-redirect.html
+    oauth:
+      client-id: opay-web
+      use-pkce-with-authorization-code-grant: true
 
 logging:
   level:

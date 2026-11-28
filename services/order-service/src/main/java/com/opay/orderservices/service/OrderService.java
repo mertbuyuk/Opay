@@ -10,7 +10,7 @@ import com.opay.orderservices.dto.PageResponse;
 import com.opay.orderservices.exception.OrderNotFoundException;
 import com.opay.orderservices.messaging.OrderCancelledApplicationEvent;
 import com.opay.orderservices.messaging.OrderCreatedApplicationEvent;
-import com.opay.orderservices.messaging.OrderDomainEventListener;
+import com.opay.orderservices.messaging.OrderEventPublisher;
 import com.opay.orderservices.model.Order;
 import com.opay.orderservices.model.OrderItem;
 import com.opay.orderservices.model.OrderStatus;
@@ -34,7 +34,7 @@ public class OrderService {
 
     private final OrderRepository orderRepository;
     private final OrderMapper orderMapper;
-    private final ApplicationEventPublisher applicationEventPublisher;
+    private final OrderEventPublisher OrderEventPublisher;
     private final CurrentMerchant currentMerchant;
 
 
@@ -64,7 +64,7 @@ public class OrderService {
                 order.getTotalAmount(),
                 itemEvents
         );
-        applicationEventPublisher.publishEvent(new OrderCreatedApplicationEvent(order.getId()
+        OrderEventPublisher.publishOrderCreated(new OrderCreatedApplicationEvent(order.getId()
         ,order.getMerchantId(),order.getTotalAmount(),itemEvents));
 
         return orderMapper.toOrderResponse(saved);
@@ -114,7 +114,12 @@ public class OrderService {
             return;
         }
 
-        if (order.getOrderStatus() != OrderStatus.PAYMENT_PENDING) {
+        // Siparis CREATED veya PAYMENT_PENDING iken odeme tamamlanirsa PAID olur.
+        // (Eskiden sadece PAYMENT_PENDING kabul ediliyordu ama o duruma kimse gecirmiyordu,
+        // bu yuzden siparis sonsuza kadar CREATED'da kaliyordu.)
+        // PAID/FULFILLED ise ayni olay ikinci kez gelmistir, yok sayariz (idempotent).
+        if (order.getOrderStatus() != OrderStatus.CREATED
+                && order.getOrderStatus() != OrderStatus.PAYMENT_PENDING) {
             log.info("Ignoring duplicate PaymentCompleted for order {} (status={})", orderId, order.getOrderStatus());
             return;
         }
@@ -136,9 +141,9 @@ public class OrderService {
         }
         order.setOrderStatus(OrderStatus.CANCELLED);
         orderRepository.save(order);
-        applicationEventPublisher.publishEvent(new OrderCancelledApplicationEvent(
+        OrderEventPublisher.publishOrderCancelled(new OrderCancelledApplicationEvent(
                 orderId, "payment failed" + reason
-        ));
+        ),reason);
     }
 
     @Transactional

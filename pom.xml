@@ -26,4 +26,21 @@
 	<properties>
 		<java.version>17</java.version>
 	</properties>
+
+	<build>
+		<plugins>
+			<!--
+			  JDK 23'ten beri javac, classpath'teki annotation processor'lari (Lombok gibi) kendiliginden
+			  CALISTIRMIYOR. IntelliJ kendi ayariyla calistirdigi icin orada sorun olmaz, ama Maven'da
+			  (Docker build, GitHub Actions) getter, constructor ve @Slf4j uretilmez. "full" bunu geri acar.
+			-->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-compiler-plugin</artifactId>
+				<configuration>
+					<proc>full</proc>
+				</configuration>
+			</plugin>
+		</plugins>
+	</build>
 </project>

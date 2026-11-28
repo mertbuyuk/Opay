@@ -17,6 +17,10 @@ public interface OrderMapper {
 
     // "items" maps automatically: MapStruct sees List<OrderItem> -> List<OrderItemResponse>
     // and looks for -- and finds -- toItemResponse(OrderItem) below to map each element.
+    // Entity alan adlari (orderStatus, orderItems) response alan adlarindan (status, items) farkli.
+    // MapStruct isimle esler; isim tutmazsa SESSIZCE null birakir. O yuzden elle soyluyoruz.
+    @Mapping(source = "orderStatus", target = "status")
+    @Mapping(source = "orderItems", target = "items")
     OrderResponse toOrderResponse(Order order);
 
     @Mapping(target = "lineTotal", expression = "java(item.lineTotal())")
