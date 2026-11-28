@@ -86,7 +86,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
 
       # Imaj adi ve etiketleri (tag) otomatik uretir. Ornek:
       #   ghcr.io/<kullanici>/<repo>/order-service:sha-1a2b3c4   (her commit icin, geri donebilmek icin)
