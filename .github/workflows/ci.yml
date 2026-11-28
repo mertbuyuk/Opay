@@ -94,7 +94,7 @@ jobs:
       # Imaj adlari kucuk harf olmak zorunda, bu arac otomatik kucultur.
       - name: Imaj adi ve etiketleri
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository }}/${{ matrix.service }}
           tags: |
