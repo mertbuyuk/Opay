@@ -36,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: JDK 25 kur
         uses: actions/setup-java@v4
@@ -84,7 +84,7 @@ jobs:
           - service: payment-service
             port: "8083"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: docker/setup-buildx-action@v3
 
@@ -160,7 +160,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # --wait: tum container'larin saglik kontrolu (healthcheck) gecene kadar bekler.
       - name: Tum sistemi ayaga kaldir
