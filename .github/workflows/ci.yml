@@ -120,7 +120,7 @@ jobs:
       # (Ubuntu, Java) gelen ve bizim duzeltemeyecegimiz aciklar yuzunden surekli kirmizi olmasin.
       # Ne zaman "1" yapilir: aciklarin temizligini ciddiye aldigin zaman (README'de not var).
       - name: Guvenlik taramasi (Trivy)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: orbitpay/${{ matrix.service }}:ci
           severity: CRITICAL,HIGH
